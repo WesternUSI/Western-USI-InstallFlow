@@ -77,16 +77,18 @@ const STATUSES = [
   { value: "renewal-in-progress", label: "Renewal in progress" },
   { value: "out-of-service", label: "Out of service" },
   { value: "needs-action", label: "Needs action (anything not current)" },
+  { value: "checks-due", label: "Checks due (equipment)" },
   { value: "acks-outstanding", label: "Acknowledgements outstanding" },
   { value: "changes-to-review", label: "On-site changes to review" },
 ];
 
 /** Filters the dashboard cards use that aren't framework statuses; hidden from the dropdown. */
-const HELPER_STATUSES = ["needs-action", "acks-outstanding", "changes-to-review"];
+const HELPER_STATUSES = ["needs-action", "checks-due", "acks-outstanding", "changes-to-review"];
 
 function matchesStatus(row: RegisterRow, status: string): boolean {
   if (status === "overdue") return row.status === "overdue" || row.status === "expired";
   if (status === "needs-action") return row.status !== "current";
+  if (status === "checks-due") return row.status !== "current" && row.status !== "out-of-service";
   if (status === "acks-outstanding") return (row.outstanding ?? 0) > 0;
   if (status === "changes-to-review") return (row.changes_to_review ?? 0) > 0;
   return row.status === status;

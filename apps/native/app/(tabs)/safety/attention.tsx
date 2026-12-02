@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-nati
 
 import { PrimaryButton, StatusPill, WhsHeader, WhsScreen } from "@/components/whs/whs-ui";
 import { documentHref } from "@/components/whs/doc-screens";
+import { equipmentUrgency } from "@/hooks/use-equipment-checks";
 import { useWhsAttention } from "@/hooks/use-whs-attention";
 import { actionLabel, attentionText } from "@/lib/accreditation-text";
 import { formatIsoDate } from "@/lib/whs-format";
@@ -89,7 +90,7 @@ function Chip({ label, count, active, onPress }: { label: string; count: number;
  */
 export default function AttentionScreen() {
   const router = useRouter();
-  const { accreditations, documents, changes, kits, count, isLoading } = useWhsAttention();
+  const { accreditations, documents, changes, kits, equipment, count, isLoading } = useWhsAttention();
   const [filter, setFilter] = useState<Group | "all">("all");
 
   const counts: Record<Group, number> = {
@@ -101,6 +102,7 @@ export default function AttentionScreen() {
   };
   for (const item of accreditations) counts[groupOf(item.status)]++;
   for (const kit of kits) counts[groupOf(kit.status)]++;
+  for (const check of equipment) counts[groupOf(equipmentUrgency(check))]++;
   const visible = GROUPS.filter((group) => counts[group.id] > 0);
   // A chip whose items have all been dealt with falls back to All.
   const active = filter !== "all" && counts[filter] === 0 ? "all" : filter;
@@ -172,6 +174,22 @@ export default function AttentionScreen() {
                     (kit.status === "action-required" ? `/safety/kit/${kit.id}` : `/safety/kit-inspection?kit=${kit.id}`) as Href,
                   )
                 }
+              />
+            ))}
+          {equipment
+            .filter((check) => show(groupOf(equipmentUrgency(check))))
+            .map((check) => (
+              <Card
+                key={check.id}
+                title={check.title}
+                text={
+                  equipmentUrgency(check) === "overdue"
+                    ? `Equipment check was due ${formatIsoDate(check.due)} - ${check.subtitle}.`
+                    : `Equipment check due ${formatIsoDate(check.due)} - ${check.subtitle}.`
+                }
+                status={equipmentUrgency(check) === "overdue" ? "overdue" : "due-soon"}
+                action="Start Check"
+                onPress={() => router.push(`/safety/equipment-check?check=${check.id}` as Href)}
               />
             ))}
           {count === 0 ? (

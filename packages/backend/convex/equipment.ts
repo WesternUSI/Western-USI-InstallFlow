@@ -94,6 +94,23 @@ async function personName(ctx: QueryCtx, id: Id<"users"> | undefined) {
   return user === null ? "Unknown" : (user.name ?? user.email);
 }
 
+/** An item put out of service isn't checked until it is back in use: its open checks are cancelled and noted in the activity (decision AD57). */
+async function cancelOpenChecks(ctx: MutationCtx, admin: Doc<"users">, itemId: Id<"equipment">) {
+  const names: string[] = [];
+  for (const check of await checksOf(ctx, itemId)) {
+    if (check.state !== "assigned") continue;
+    await ctx.db.patch(check._id, { state: "cancelled" });
+    names.push((await personName(ctx, check.assigned_to)) ?? "Unknown");
+  }
+  if (names.length === 0) return;
+  await ctx.db.insert("equipment_audit", {
+    equipment_id: itemId,
+    action: "assigned",
+    actor_id: admin._id,
+    details: `Out of service: open checks cancelled (${names.join(", ")}).`,
+  });
+}
+
 async function requireEquipmentAdmin(ctx: QueryCtx) {
   const user = await requireCaller(ctx);
   if (!isAdminUser(user)) throw new ConvexError("Only an administrator can manage equipment.");
@@ -306,6 +323,7 @@ export const importRows = mutation({
         actor_id: admin._id,
         details: describeEdit(changes, IMPORT_REASON),
       });
+      if (!existing.out_of_service_date && next.out_of_service_date) await cancelOpenChecks(ctx, admin, existing._id);
       known.set(itemKey(item), { ...existing, ...next });
       updated++;
     }
@@ -385,6 +403,7 @@ export const adminEdit = mutation({
     );
     await ctx.db.patch(item._id, next);
     await ctx.db.insert("equipment_audit", { equipment_id: item._id, action: "edited", actor_id: admin._id, details });
+    if (!item.out_of_service_date && next.out_of_service_date) await cancelOpenChecks(ctx, admin, item._id);
   },
 });
 
@@ -577,6 +596,12 @@ export const adminReview = mutation({
 // Installer app
 // ---------------------------------------------------------------------------
 
+/** How soon a check is due, for the app: overdue, due within the reminder window, or further off. Added beside `status`, which older app versions still read. */
+function urgency(due: string, today: string) {
+  if (due < today) return "overdue" as const;
+  return daysBetween(today, due) <= Math.max(...EQUIPMENT_REMINDER_DAYS) ? ("due-soon" as const) : ("upcoming" as const);
+}
+
 /** The checks assigned to the signed-in worker and not yet done, soonest first. */
 export const mine = query({
   args: {},
@@ -590,13 +615,14 @@ export const mine = query({
     const items = await Promise.all(
       checks.map(async (check) => {
         const item = await ctx.db.get(check.equipment_id);
-        if (item === null || item.archived) return null;
+        if (item === null || item.archived || item.out_of_service_date) return null;
         return {
           id: check._id,
           title: item.name,
           subtitle: [item.brand, item.type].filter(Boolean).join(" · "),
           due: check.due,
           status: check.due < today ? ("overdue" as const) : ("current" as const),
+          urgency: urgency(check.due, today),
         };
       }),
     );
@@ -610,6 +636,7 @@ async function assignedCheck(ctx: QueryCtx, user: Doc<"users">, checkId: Id<"equ
   if (check.assigned_to !== user._id) throw new ConvexError("This check isn't assigned to you.");
   const item = await ctx.db.get(check.equipment_id);
   if (item === null || item.archived) throw new ConvexError("That item no longer exists.");
+  if (item.out_of_service_date) throw new ConvexError("This item is out of service, so it doesn't need checking.");
   return { check, item };
 }
 
@@ -622,12 +649,13 @@ export const checkDetail = query({
     const check = id === null ? null : await ctx.db.get(id);
     if (check === null || check.state !== "assigned" || check.assigned_to !== user._id) return null;
     const item = await ctx.db.get(check.equipment_id);
-    if (item === null || item.archived) return null;
+    if (item === null || item.archived || item.out_of_service_date) return null;
     return {
       id: check._id,
       title: item.name,
       subtitle: [item.brand, item.type].filter(Boolean).join(" · "),
       due: check.due,
+      urgency: urgency(check.due, businessToday()),
       damage: item.damage,
     };
   },

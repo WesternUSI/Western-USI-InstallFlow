@@ -72,10 +72,10 @@ function ComplianceOverview() {
         />
         <StatCard
           label="Equipment checks due"
-          value={count((row) => row.category === "equipment" && row.status !== "current")}
-          hint="Checks due, damage found or out of service"
+          value={count((row) => row.category === "equipment" && row.status !== "current" && row.status !== "out-of-service")}
+          hint="Checks due or damage found"
           to="/management/exceptions"
-          search={{ category: "equipment", status: "needs-action" }}
+          search={{ category: "equipment", status: "checks-due" }}
         />
         {changesToReview > 0 ? (
           // Only while something waits, as on the admin dashboard (decision D3); management can approve them (AD43).

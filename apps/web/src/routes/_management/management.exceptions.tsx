@@ -47,6 +47,7 @@ const HELPERS = [
   { value: "acks-outstanding", label: "SWMS acknowledgements outstanding" },
   { value: "changes-to-review", label: "On-site changes to review" },
   { value: "needs-action", label: "Needs action" },
+  { value: "checks-due", label: "Checks due (equipment)" },
 ];
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -66,6 +67,7 @@ function matches(row: RegisterRow, status: string): boolean {
   if (status === "overdue") return row.status === "overdue" || row.status === "expired";
   if (status === "to-verify") return toVerify(row);
   if (status === "needs-action") return row.status !== "current";
+  if (status === "checks-due") return row.status !== "current" && row.status !== "out-of-service";
   if (status === "acks-outstanding") return (row.outstanding ?? 0) > 0;
   if (status === "changes-to-review") return (row.changes_to_review ?? 0) > 0;
   return row.status === status;

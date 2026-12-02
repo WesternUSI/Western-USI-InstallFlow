@@ -7,7 +7,7 @@ import { PrimaryButton, WhsHeader, WhsScreen } from "@/components/whs/whs-ui";
 import { useAccreditations } from "@/hooks/use-accreditations";
 import { useWhsAttention } from "@/hooks/use-whs-attention";
 import { useDocuments } from "@/hooks/use-documents";
-import { useEquipmentChecks } from "@/hooks/use-equipment-checks";
+import { equipmentUrgency, useEquipmentChecks } from "@/hooks/use-equipment-checks";
 import { useKits } from "@/hooks/use-kits";
 
 function SafetyTile({
@@ -74,6 +74,13 @@ export default function SafetyScreen() {
   const { items: documents } = useDocuments();
   const { items: kits } = useKits();
   const { items: equipmentChecks } = useEquipmentChecks();
+  const equipmentDue = (equipmentChecks ?? []).filter((item) => equipmentUrgency(item) !== "upcoming").length;
+  const equipmentSubtitle =
+    equipmentChecks === undefined
+      ? "Loading…"
+      : equipmentChecks.length === 0
+        ? "0 assigned to you"
+        : `${equipmentChecks.length} assigned · ${equipmentDue === 0 ? "none due" : `${equipmentDue} due`}`;
   const countOf = (kind: "swms" | "sds" | "document", noun: string) =>
     documents === undefined ? "Loading…" : `${documents.filter((item) => item.kind === kind).length} ${noun}`;
 
@@ -154,7 +161,7 @@ export default function SafetyScreen() {
             icon={<Ionicons name="construct" size={24} color="#d97706" />}
             iconBackground="#fef7ee"
             title={"Equipment\nChecks"}
-            subtitle={equipmentChecks === undefined ? "Loading…" : `${equipmentChecks.length} assigned to you`}
+            subtitle={equipmentSubtitle}
             onPress={() => go("/safety/equipment")}
           />
           <View className="flex-1" />
